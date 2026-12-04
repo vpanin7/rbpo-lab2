@@ -1,67 +1,70 @@
-# Лабораторная работа №4 — учёт коммунальных ресурсов
+# Лабораторная работа №5 — учёт коммунальных ресурсов
 
-Вариант 20. Продолжение лабораторной №3: Java 17, Spring Boot, Maven, Spring JDBC и PostgreSQL 16.
+Вариант 20. Java 17+, Spring Boot, Maven, Spring JDBC и PostgreSQL. Используются профили пользователей и роли ADMIN и RESIDENT из ЛР 4.
 
-## Доступ к API
+| Запрос | Тело JSON | Успех |
+| --- | --- | --- |
+| POST /auth/login | username (email), password, необязательный deviceId | 200 |
+| POST /auth/register | name, email, password, необязательный deviceId | 201 |
+| POST /auth/refresh | refreshToken | 200 |
 
-| Кто | Что может делать |
-| --- | --- |
-| Без входа | Получить CSRF-токен и зарегистрироваться |
-| Житель (`RESIDENT`) | Посмотреть свой профиль, открыть своё помещение по ID и оплатить его начисления |
-| Администратор (`ADMIN`) | Выполнять CRUD для всех пяти сущностей, подтверждать показания, начислять плату, передавать помещения, заменять счётчики и включать или отключать аккаунты жителей |
-
-Вход — HTTP Basic, логин — email. Пароль хранится в PostgreSQL только в виде BCrypt-хеша. Публичная регистрация всегда выдаёт роль жителя. У администратора есть `PATCH /api/users/{id}/account` с телом `{"enabled": false}` или `{"enabled": true}`. Отключённый аккаунт не может войти.
-
-При оплате идентификатор жителя берётся из Basic Auth, а текущий владелец проверяется внутри транзакции. В запросе оплаты нужны только `period` и `amount`. После передачи помещения старый владелец теряет доступ.
+Во всех трёх ответах приходят `accessToken` и `refreshToken`. Для защищённых запросов укажи `Authorization: Bearer <accessToken>`. Регистрация создаёт жителя. Обновление пары принимает refresh в теле запроса. Для входа и обновления используются разные типы JWT с подписью HS256.
 
 ## Подготовка PostgreSQL
 
-Для демонстрации создай в pgAdmin отдельную базу `utilities_lab4` с владельцем `postgres`. Так данные предыдущей лабы останутся доступны, а сценарий начнётся с чистых данных. Docker не требуется.
+Создай базу `utilities_lab5` в pgAdmin. Если роль `utilities_app` уже создана в ЛР 4, используй её. Иначе создай её от имени `postgres`, подставив свой пароль.
 
-1. Если роль БД `utilities_app` уже создана в лабе №3, используй её пароль. Если роли ещё нет, выполни от имени `postgres` (замени `YOUR_DB_PASSWORD` своим паролем):
+```sql
+CREATE ROLE utilities_app LOGIN PASSWORD 'YOUR_DB_PASSWORD';
+```
 
-   ```sql
-   CREATE ROLE utilities_app LOGIN PASSWORD 'YOUR_DB_PASSWORD'
-       NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
-   ```
+В Query Tool базы `utilities_lab5` от имени владельца выполни `db/schema.sql`, `db/seed.sql`, `db/security.sql` и `db/sessions.sql` в указанном порядке. Выдай права на таблицы предметной области и последовательности.
 
-2. В Query Tool **базы `utilities_lab4`** выполни файлы в таком порядке: [schema.sql](db/schema.sql), [seed.sql](db/seed.sql), [security.sql](db/security.sql).
-3. В той же базе выдай права на таблицы и последовательности:
+```sql
+GRANT CONNECT ON DATABASE utilities_lab5 TO utilities_app;
+GRANT USAGE ON SCHEMA public TO utilities_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON app_users, premises, meters, meter_readings, utility_charges TO utilities_app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO utilities_app;
+```
 
-   ```sql
-   GRANT CONNECT ON DATABASE utilities_lab4 TO utilities_app;
-   GRANT USAGE ON SCHEMA public TO utilities_app;
-   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-   GRANT SELECT, INSERT, UPDATE, DELETE
-       ON app_users, premises, meters, meter_readings, utility_charges TO utilities_app;
-   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO utilities_app;
-   ```
+При запуске на уже настроенной базе ЛР 4 достаточно выполнить в ней `db/sessions.sql` и указать эту базу в `DB_URL`.
 
-`security.sql` добавляет таблицу аккаунтов и выдаёт права на неё. Если нужно подключить существующую базу третьей лабы, выполни в ней только `security.sql` и укажи эту базу в `DB_URL`. Сценарий запросов рассчитан на свежие демонстрационные данные.
-
-## Запуск на Windows
-
-В PowerShell из папки с `pom.xml`:
+## Запуск в PowerShell
 
 ```powershell
-$env:DB_URL='jdbc:postgresql://localhost:5432/utilities_lab4'
+$env:DB_URL='jdbc:postgresql://localhost:5432/utilities_lab5'
 $env:DB_USER='utilities_app'
 $env:DB_PASSWORD='YOUR_DB_PASSWORD'
+$key = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($key)
+$rng.Dispose()
+$env:JWT_SECRET=[Convert]::ToBase64String($key)
 $env:SPRING_PROFILES_ACTIVE='demo'
-$env:DEMO_ADMIN_PASSWORD='YOUR_ADMIN_PASSWORD'
-$env:DEMO_RESIDENT_PASSWORD='YOUR_RESIDENT_PASSWORD'
+$env:DEMO_ADMIN_PASSWORD='DemoAdmin!2026'
+$env:DEMO_RESIDENT_PASSWORD='DemoResident!2026'
 .\mvnw.cmd spring-boot:run
 ```
 
-Замени три заглушки своими паролями. Для аккаунтов API пароль должен содержать минимум 12 символов, заглавную и строчную латинские буквы, цифру и спецсимвол; максимум 72 байта UTF-8. Пароль БД и пароли для входа в API — разные настройки.
-
-Профиль `demo` добавляет аккаунты для `admin@example.com`, `resident1@example.com` и `resident2@example.com`. У двух демонстрационных жителей общий пароль. Повторный запуск не сбрасывает пароли и состояния уже созданных аккаунтов.
+Сохраняй свой JWT-ключ между запусками, если нужна работа ранее выданных токенов. Сроки жизни по умолчанию — 15 минут и 7 дней. Их можно задать переменными `JWT_ACCESS_TTL` и `JWT_REFRESH_TTL` в формате ISO-8601, например `PT1M` и `P1D`. Профиль demo создаёт демонстрационные аккаунты для свежей базы из seed. Для уже созданных аккаунтов используй действующие пароли.
 
 ## Проверка
 
-- **Postman:** импортируй [коллекцию](postman/utilities.postman_collection.json). Заполни `adminPassword`, `residentPassword`, `signupPassword` в локальных значениях переменных. Первые два пароля возьми из запуска, третий придумай для нового жителя. Оставь cookie jar включённым. Запусти коллекцию сверху вниз на свежей базе.
-- **IntelliJ IDEA:** скопируй `http-client.private.env.example.json` в `http-client.private.env.json` и подставь те же три пароля. В [requests.http](requests.http) выбери окружение `local` и укажи предыдущий завершённый месяц в `period`. Запускай запросы сверху вниз.
+Импортируй `postman/utilities.postman_collection.json` или открой `requests.http` в IDEA. В Postman заполни переменные паролей. Для IDEA скопируй `http-client.private.env.example.json` в `http-client.private.env.json` и заполни значения. Для привязанных к месяцу запросов укажи тестовый период из `db/seed.sql`.
 
-Первый запрос `GET /api/csrf` возвращает имя заголовка и токен. Клиент сохраняет cookie сессии и передаёт токен в `X-CSRF-TOKEN` для POST, PATCH и DELETE. Basic Auth отправляется отдельно в каждом защищённом запросе.
+1. Войди как `resident1@example.com` и проверь профиль по access через `GET /api/auth/me`.
+2. Выполни обновление. Старая строка станет USED, для новой пары появится ACTIVE с тем же deviceId.
+3. Повтори старый refresh. Сервер вернёт 401, старая строка станет REVOKED, новая останется ACTIVE.
 
-Ожидаемые отказы: `401` — не удалось войти; `403` — нет прав или токена CSRF; `400` и `409` — неверные данные или нарушение правил операции. Запрос без CSRF может получить `403` ещё до проверки логина. Запросы меняют базу, поэтому при повторном запуске сценария с теми же данными ответы могут отличаться.
+В pgAdmin можно наблюдать состояния, не выводя сами токены.
+
+```sql
+SELECT id, username, device_id, status, access_token_expiry, refresh_token_expiry
+FROM public.user_sessions
+WHERE username = 'resident1@example.com'
+ORDER BY refresh_token_expiry, status;
+```
+
+Репозиторий блокирует строку refresh-сессии на время обмена. Переход в USED и вставка ACTIVE выполняются в одной транзакции. При повторном запросе фиксация REVOKED завершается до отправки HTTP 401.

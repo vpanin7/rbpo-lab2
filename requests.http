@@ -1,259 +1,227 @@
 @base = http://localhost:8080
 @period = 2026-10
 
-# Укажи предыдущий месяц и выбери окружение local. Запросы запускать сверху вниз.
+# Запускай сверху вниз с локальным окружением local.
 
-# 0. Вход, регистрация и права
-
-### Получить CSRF-токен и cookie — 200
-GET {{base}}/api/csrf
-
-> {% client.global.set("csrf", response.body.token); %}
-
-### Без Basic Auth — 401
-GET {{base}}/api/auth/me
-
-### Неверный пароль — 401
-GET {{base}}/api/auth/me
-Authorization: Basic admin@example.com wrong
-
-### Вход администратора — 200
-GET {{base}}/api/auth/me
-Authorization: Basic admin@example.com {{adminPassword}}
-
-### Регистрация без CSRF — 403
-POST {{base}}/api/auth/register
+### Войти как admin
+POST {{base}}/auth/login
 Content-Type: application/json
 
-{"name": "Тест регистрации", "email": "security-test@example.com", "password": "{{signupPassword}}"}
+{"username": "admin@example.com", "password": "{{adminPassword}}", "deviceId": "postman-admin"}
 
-### Защищённая операция без CSRF — 403
-POST {{base}}/api/operations/meter-readings/2/verify
-Authorization: Basic admin@example.com {{adminPassword}}
+> {% const pair = response.body; client.global.set("adminaccessToken", pair.accessToken); client.global.set("adminrefreshToken", pair.refreshToken); %}
 
-### С CSRF, но без входа — 401
-POST {{base}}/api/operations/meter-readings/2/verify
-X-CSRF-TOKEN: {{csrf}}
-
-### Слабый пароль — 400
-POST {{base}}/api/auth/register
+### Войти как resident1
+POST {{base}}/auth/login
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
-{"name": "Тест регистрации", "email": "security-test@example.com", "password": "123"}
+{"username": "resident1@example.com", "password": "{{residentPassword}}", "deviceId": "postman-resident1"}
 
-### Попытка присвоить себе роль — 400
-POST {{base}}/api/auth/register
+> {% const pair = response.body; client.global.set("resident1accessToken", pair.accessToken); client.global.set("resident1refreshToken", pair.refreshToken); %}
+
+### Войти как resident2
+POST {{base}}/auth/login
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
+
+{"username": "resident2@example.com", "password": "{{residentPassword}}", "deviceId": "postman-resident2"}
+
+> {% const pair = response.body; client.global.set("resident2accessToken", pair.accessToken); client.global.set("resident2refreshToken", pair.refreshToken); %}
+
+### Профиль с access
+GET {{base}}/api/auth/me
+Authorization: Bearer {{resident1accessToken}}
+
+### Refresh вместо access
+GET {{base}}/api/auth/me
+Authorization: Bearer {{resident1refreshToken}}
+
+### Access вместо refresh
+POST {{base}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken": "{{resident1accessToken}}"}
+
+### Обновить пару
+POST {{base}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken": "{{resident1refreshToken}}"}
+
+> {% const pair = response.body; client.global.set("rotatedaccessToken", pair.accessToken); client.global.set("rotatedrefreshToken", pair.refreshToken); %}
+
+### Повторить старый refresh
+POST {{base}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken": "{{resident1refreshToken}}"}
+
+### Профиль с новым access
+GET {{base}}/api/auth/me
+Authorization: Bearer {{rotatedaccessToken}}
+
+### Неверные учётные данные
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"username": "resident1@example.com", "password": "wrong"}
+
+### Пустой refresh
+POST {{base}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken": "  "}
+
+### Попытка указать роль
+POST {{base}}/auth/register
+Content-Type: application/json
 
 {"name": "Тест регистрации", "email": "security-test@example.com", "password": "{{signupPassword}}", "role": "ADMIN"}
 
-### Регистрация жителя — 201
-POST {{base}}/api/auth/register
+### Регистрация
+POST {{base}}/auth/register
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"name": "Тест регистрации", "email": "security-test@example.com", "password": "{{signupPassword}}"}
 
-> {% client.global.set("signupId", response.body.id); %}
+> {% const pair = response.body; client.global.set("signupaccessToken", pair.accessToken); client.global.set("signuprefreshToken", pair.refreshToken); %}
 
-### Повторный email в другом регистре — 409
-POST {{base}}/api/auth/register
+### Повторная регистрация
+POST {{base}}/auth/register
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
-{"name": "Тест регистрации", "email": "SECURITY-TEST@EXAMPLE.COM", "password": "{{signupPassword}}"}
+{"name": "Тест регистрации", "email": "security-test@example.com", "password": "{{signupPassword}}"}
 
-### Вход нового жителя — 200
+### Роль зарегистрированного
 GET {{base}}/api/auth/me
-Authorization: Basic security-test@example.com {{signupPassword}}
-
-### Житель не может смотреть список пользователей — 403
-GET {{base}}/api/users
-Authorization: Basic security-test@example.com {{signupPassword}}
-
-### Житель не может подтверждать показания — 403
-POST {{base}}/api/operations/meter-readings/2/verify
-Authorization: Basic resident1@example.com {{residentPassword}}
-X-CSRF-TOKEN: {{csrf}}
-
-### Житель видит своё помещение — 200
-GET {{base}}/api/premises/1
-Authorization: Basic resident1@example.com {{residentPassword}}
-
-### Чужое помещение недоступно — 403
-GET {{base}}/api/premises/1
-Authorization: Basic resident2@example.com {{residentPassword}}
-
-### Отключить нового жителя — 204
-PATCH {{base}}/api/users/{{signupId}}/account
-Authorization: Basic admin@example.com {{adminPassword}}
-Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
-
-{"enabled": false}
-
-### Вход отключённого жителя — 401
-GET {{base}}/api/auth/me
-Authorization: Basic security-test@example.com {{signupPassword}}
-
-### Включить нового жителя — 204
-PATCH {{base}}/api/users/{{signupId}}/account
-Authorization: Basic admin@example.com {{adminPassword}}
-Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
-
-{"enabled": true}
-
-### Вход после включения — 200
-GET {{base}}/api/auth/me
-Authorization: Basic security-test@example.com {{signupPassword}}
+Authorization: Bearer {{signupaccessToken}}
 
 # 1. Бизнес-сценарий и ошибки
 
 ### Проверить показание воды — 200
 POST {{base}}/api/operations/meter-readings/2/verify
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Повторная проверка запрещена — 409
 POST {{base}}/api/operations/meter-readings/2/verify
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Неполные показания: всё начисление откатывается — 400
 POST {{base}}/api/operations/premises/1/bill
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}"}
 
 ### После отката начислений нет — 200
 GET {{base}}/api/utility-charges
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Проверить показание электричества — 200
 POST {{base}}/api/operations/meter-readings/4/verify
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Начислить за помещение — 200
 POST {{base}}/api/operations/premises/1/bill
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}"}
 
 ### Повторное начисление запрещено — 409
 POST {{base}}/api/operations/premises/1/bill
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}"}
 
 ### Перенос долга новому владельцу запрещён — 409
 POST {{base}}/api/operations/premises/1/transfer
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"newOwnerId": 2}
 
 ### Подмена ownerId в JSON отклоняется — 400
 POST {{base}}/api/operations/premises/1/pay
-Authorization: Basic resident2@example.com {{residentPassword}}
+Authorization: Bearer {{resident2accessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}", "ownerId": 1, "amount": 862.5}
 
 ### Неверная сумма оплаты — 400
 POST {{base}}/api/operations/premises/1/pay
-Authorization: Basic resident1@example.com {{residentPassword}}
+Authorization: Bearer {{resident1accessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}", "amount": 1}
 
 ### Чужое помещение оплатить нельзя — 403
 POST {{base}}/api/operations/premises/1/pay
-Authorization: Basic resident2@example.com {{residentPassword}}
+Authorization: Bearer {{resident2accessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}", "amount": 862.5}
 
 ### Оплатить весь месяц — 200
 POST {{base}}/api/operations/premises/1/pay
-Authorization: Basic resident1@example.com {{residentPassword}}
+Authorization: Bearer {{resident1accessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}", "amount": 862.5}
 
 ### Повторная оплата запрещена — 409
 POST {{base}}/api/operations/premises/1/pay
-Authorization: Basic resident1@example.com {{residentPassword}}
+Authorization: Bearer {{resident1accessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"period": "{{period}}", "amount": 862.5}
 
 ### Передать помещение без долга — 200
 POST {{base}}/api/operations/premises/1/transfer
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"newOwnerId": 2}
 
 ### Неуспешная замена: номер занят, отключение откатывается — 409
 POST {{base}}/api/operations/meters/1/replace
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"serialNumber": "DEMO-EL-1", "tariff": 50}
 
 ### Старый счётчик остался активен — 200
 GET {{base}}/api/meters/1
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Заменить счётчик — 200
 POST {{base}}/api/operations/meters/1/replace
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"serialNumber": "NEW-CW-1", "tariff": 50}
 
 ### Повторная замена отключённого счётчика запрещена — 409
 POST {{base}}/api/operations/meters/1/replace
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"serialNumber": "NEW-CW-2", "tariff": 50}
 
 ### Старый владелец потерял доступ — 403
 GET {{base}}/api/premises/1
-Authorization: Basic resident1@example.com {{residentPassword}}
+Authorization: Bearer {{resident1accessToken}}
 
 ### Новый владелец получил доступ — 200
 GET {{base}}/api/premises/1
-Authorization: Basic resident2@example.com {{residentPassword}}
+Authorization: Bearer {{resident2accessToken}}
 
 # 2. CRUD всех сущностей
 
 ### Создать users — 201
 POST {{base}}/api/users
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"name": "Тест", "email": "crud@example.com"}
 
@@ -261,25 +229,23 @@ X-CSRF-TOKEN: {{csrf}}
 
 ### Список users — 200
 GET {{base}}/api/users
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### По id users — 200
 GET {{base}}/api/users/{{userId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Изменить users — 200
 PATCH {{base}}/api/users/{{userId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"name": "Другой"}
 
 ### Создать premises — 201
 POST {{base}}/api/premises
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"address": "Тестовая, 1", "area": 30, "ownerId": "{{userId}}"}
 
@@ -287,25 +253,23 @@ X-CSRF-TOKEN: {{csrf}}
 
 ### Список premises — 200
 GET {{base}}/api/premises
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### По id premises — 200
 GET {{base}}/api/premises/{{premiseId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Изменить premises — 200
 PATCH {{base}}/api/premises/{{premiseId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"area": 31}
 
 ### Создать meters — 201
 POST {{base}}/api/meters
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"premiseId": "{{premiseId}}", "resourceType": "GAS", "serialNumber": "CRUD-GAS", "tariff": 10}
 
@@ -313,25 +277,23 @@ X-CSRF-TOKEN: {{csrf}}
 
 ### Список meters — 200
 GET {{base}}/api/meters
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### По id meters — 200
 GET {{base}}/api/meters/{{meterId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Изменить meters — 200
 PATCH {{base}}/api/meters/{{meterId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"tariff": 11}
 
 ### Создать meter-readings — 201
 POST {{base}}/api/meter-readings
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"meterId": "{{meterId}}", "period": "{{period}}", "value": 5, "status": "VERIFIED"}
 
@@ -339,25 +301,23 @@ X-CSRF-TOKEN: {{csrf}}
 
 ### Список meter-readings — 200
 GET {{base}}/api/meter-readings
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### По id meter-readings — 200
 GET {{base}}/api/meter-readings/{{readingId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Изменить meter-readings — 200
 PATCH {{base}}/api/meter-readings/{{readingId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"value": 6}
 
 ### Создать utility-charges — 201
 POST {{base}}/api/utility-charges
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {"meterId": "{{meterId}}", "period": "{{period}}"}
 
@@ -365,61 +325,55 @@ X-CSRF-TOKEN: {{csrf}}
 
 ### Список utility-charges — 200
 GET {{base}}/api/utility-charges
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### По id utility-charges — 200
 GET {{base}}/api/utility-charges/{{chargeId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Изменить utility-charges — 200
 PATCH {{base}}/api/utility-charges/{{chargeId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 Content-Type: application/json
-X-CSRF-TOKEN: {{csrf}}
 
 {}
 
 ### Удалить utility-charges — 204
 DELETE {{base}}/api/utility-charges/{{chargeId}}
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалённый объект utility-charges — 404
 GET {{base}}/api/utility-charges/{{chargeId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалить meter-readings — 204
 DELETE {{base}}/api/meter-readings/{{readingId}}
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалённый объект meter-readings — 404
 GET {{base}}/api/meter-readings/{{readingId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалить meters — 204
 DELETE {{base}}/api/meters/{{meterId}}
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалённый объект meters — 404
 GET {{base}}/api/meters/{{meterId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалить premises — 204
 DELETE {{base}}/api/premises/{{premiseId}}
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалённый объект premises — 404
 GET {{base}}/api/premises/{{premiseId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалить users — 204
 DELETE {{base}}/api/users/{{userId}}
-Authorization: Basic admin@example.com {{adminPassword}}
-X-CSRF-TOKEN: {{csrf}}
+Authorization: Bearer {{adminaccessToken}}
 
 ### Удалённый объект users — 404
 GET {{base}}/api/users/{{userId}}
-Authorization: Basic admin@example.com {{adminPassword}}
+Authorization: Bearer {{adminaccessToken}}

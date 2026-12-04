@@ -15,9 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
-import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import ru.student.lab3.exception.ApiExceptionHandler.ErrorResponse;
 
 @Configuration
@@ -29,28 +27,24 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, ObjectMapper json, JwtTokens jwt, Accounts accounts) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, error) -> {
-            response.setHeader("WWW-Authenticate", "Basic realm=\"Utilities\"");
+            response.setHeader("WWW-Authenticate", "Bearer");
             writeError(json, response, 401, "Не удалось выполнить вход");
         };
         AccessDeniedHandler forbidden = (request, response, error) -> writeError(json, response, 403,
-                error instanceof CsrfException ? "Отсутствует или неверен CSRF-токен" : "Недостаточно прав");
+                "Недостаточно прав");
 
         return http
-                // Basic проверяется в каждом запросе; сессия используется только для CSRF.
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable())
-                // Basic не создаёт сессию входа, поэтому не сбрасываем CSRF после каждой проверки пароля.
-                .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository())
-                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
-                .httpBasic(b -> b.authenticationEntryPoint(unauthorized))
+                .csrf(c -> c.disable())
+                .addFilterBefore(new JwtAccessFilter(jwt, accounts), UsernamePasswordAuthenticationFilter.class)
                 .logout(l -> l.disable())
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/premises/{id}").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/operations/premises/{id}/pay").hasRole("RESIDENT")
                         .requestMatchers("/api/**").hasRole("ADMIN")

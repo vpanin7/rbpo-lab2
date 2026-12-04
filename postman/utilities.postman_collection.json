@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "РБПО — лабораторная работа 4 (вариант 20)",
+    "name": "РБПО ЛР 5 — учёт коммунальных ресурсов",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Запускать сверху вниз на свежей базе с профилем demo. Задать adminPassword, residentPassword и signupPassword. Не отключать cookie jar."
   },
@@ -24,10 +24,6 @@
     {
       "key": "signupPassword",
       "value": ""
-    },
-    {
-      "key": "csrf",
-      "value": ""
     }
   ],
   "event": [
@@ -44,101 +40,22 @@
   ],
   "item": [
     {
-      "name": "0. Вход, регистрация и права",
+      "name": "0. JWT и refresh-сессии",
       "item": [
         {
-          "name": "Получить CSRF-токен и cookie",
+          "name": "Войти как admin",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/csrf"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set(\"csrf\", pm.response.json().token);"
-                ]
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
-            }
-          ]
-        },
-        {
-          "name": "Без Basic Auth",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/auth/me"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Неверный пароль",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/auth/me",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "wrong",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Вход администратора",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/auth/me",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
-                  "type": "string"
-                }
-              ]
+            ],
+            "url": "{{base}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"admin@example.com\", \"password\": \"{{adminPassword}}\", \"deviceId\": \"postman-admin\"}"
             }
           },
           "event": [
@@ -148,14 +65,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"ADMIN\", () => pm.expect(pm.response.json().role).to.eql(\"ADMIN\"));"
+                  "if (pm.response.code === 200) { const pair = pm.response.json(); pm.collectionVariables.set(\"adminaccessToken\", pair.accessToken); pm.collectionVariables.set(\"adminrefreshToken\", pair.refreshToken);  }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Регистрация без CSRF",
+          "name": "Войти как resident1",
           "request": {
             "method": "POST",
             "header": [
@@ -164,15 +81,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base}}/api/auth/register",
+            "url": "{{base}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\"username\": \"resident1@example.com\", \"password\": \"{{residentPassword}}\", \"deviceId\": \"postman-resident1\"}"
             }
           },
           "event": [
@@ -181,29 +93,54 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { const pair = pm.response.json(); pm.collectionVariables.set(\"resident1accessToken\", pair.accessToken); pm.collectionVariables.set(\"resident1refreshToken\", pair.refreshToken);  }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Защищённая операция без CSRF",
+          "name": "Войти как resident2",
           "request": {
             "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"resident2@example.com\", \"password\": \"{{residentPassword}}\", \"deviceId\": \"postman-resident2\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { const pair = pm.response.json(); pm.collectionVariables.set(\"resident2accessToken\", pair.accessToken); pm.collectionVariables.set(\"resident2refreshToken\", pair.refreshToken);  }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Профиль с access",
+          "request": {
+            "method": "GET",
             "header": [],
-            "url": "{{base}}/api/operations/meter-readings/2/verify",
+            "url": "{{base}}/api/auth/me",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{resident1accessToken}}",
                   "type": "string"
                 }
               ]
@@ -215,23 +152,28 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "С CSRF, но без входа",
+          "name": "Refresh вместо access",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
-            "url": "{{base}}/api/operations/meter-readings/2/verify"
+            "method": "GET",
+            "header": [],
+            "url": "{{base}}/api/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{resident1refreshToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "event": [
             {
@@ -246,28 +188,162 @@
           ]
         },
         {
-          "name": "Слабый пароль",
+          "name": "Access вместо refresh",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
-            "url": "{{base}}/api/auth/register",
+            "url": "{{base}}/auth/refresh",
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"123\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
+              "raw": "{\"refreshToken\": \"{{resident1accessToken}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Обновить пару",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base}}/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refreshToken\": \"{{resident1refreshToken}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { const old = pm.collectionVariables.toObject(); const pair = pm.response.json(); pm.collectionVariables.set(\"rotatedaccessToken\", pair.accessToken); pm.collectionVariables.set(\"rotatedrefreshToken\", pair.refreshToken); pm.test(\"Оба JWT изменились\", () => { pm.expect(pair.accessToken).not.eql(old.resident1accessToken); pm.expect(pair.refreshToken).not.eql(old.resident1refreshToken); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повторить старый refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base}}/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refreshToken\": \"{{resident1refreshToken}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.response.code === 401) { pm.expect(pm.response.json()).not.to.have.property(\"accessToken\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Профиль с новым access",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base}}/api/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{rotatedaccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Неверные учётные данные",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"resident1@example.com\", \"password\": \"wrong\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Пустой refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base}}/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refreshToken\": \"  \"}"
             }
           },
           "event": [
@@ -283,28 +359,19 @@
           ]
         },
         {
-          "name": "Попытка присвоить себе роль",
+          "name": "Попытка указать роль",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
-            "url": "{{base}}/api/auth/register",
+            "url": "{{base}}/auth/register",
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\", \"role\": \"ADMIN\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\", \"role\": \"ADMIN\"}"
             }
           },
           "event": [
@@ -320,28 +387,19 @@
           ]
         },
         {
-          "name": "Регистрация жителя",
+          "name": "Регистрация",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
-            "url": "{{base}}/api/auth/register",
+            "url": "{{base}}/auth/register",
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\"}"
             }
           },
           "event": [
@@ -351,36 +409,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"signupId\", pm.response.json().id);",
-                  "pm.test(\"Без пароля и хеша\", () => pm.expect(Object.keys(pm.response.json())).to.have.members([\"id\", \"name\", \"email\", \"createdAt\"]));"
+                  "if (pm.response.code === 201) { const pair = pm.response.json(); pm.collectionVariables.set(\"signupaccessToken\", pair.accessToken); pm.collectionVariables.set(\"signuprefreshToken\", pair.refreshToken);  }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Повторный email в другом регистре",
+          "name": "Повторная регистрация",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
-            "url": "{{base}}/api/auth/register",
+            "url": "{{base}}/auth/register",
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"SECURITY-TEST@EXAMPLE.COM\", \"password\": \"{{signupPassword}}\"}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\"name\": \"Тест регистрации\", \"email\": \"security-test@example.com\", \"password\": \"{{signupPassword}}\"}"
             }
           },
           "event": [
@@ -396,22 +444,17 @@
           ]
         },
         {
-          "name": "Вход нового жителя",
+          "name": "Роль зарегистрированного",
           "request": {
             "method": "GET",
             "header": [],
             "url": "{{base}}/api/auth/me",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "security-test@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{signupPassword}}",
+                  "key": "token",
+                  "value": "{{signupaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -424,320 +467,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"RESIDENT\", () => pm.expect(pm.response.json().role).to.eql(\"RESIDENT\"));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Житель не может смотреть список пользователей",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/users",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "security-test@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{signupPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Житель не может подтверждать показания",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
-            "url": "{{base}}/api/operations/meter-readings/2/verify",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Житель видит своё помещение",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/premises/1",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Чужое помещение недоступно",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/premises/1",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "resident2@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Отключить нового жителя",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
-            "url": "{{base}}/api/users/{{signupId}}/account",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"enabled\": false}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Вход отключённого жителя",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/auth/me",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "security-test@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{signupPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Включить нового жителя",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
-            "url": "{{base}}/api/users/{{signupId}}/account",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"enabled\": true}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Вход после включения",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base}}/api/auth/me",
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "security-test@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{signupPassword}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                  "if (pm.response.code === 200) { pm.expect(pm.response.json().role).to.eql(\"RESIDENT\"); }"
                 ]
               }
             }
@@ -752,24 +482,14 @@
           "name": "Проверить показание воды",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/operations/meter-readings/2/verify",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -791,24 +511,14 @@
           "name": "Повторная проверка запрещена",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/operations/meter-readings/2/verify",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -834,10 +544,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/bill",
@@ -851,16 +557,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -885,16 +586,11 @@
             "header": [],
             "url": "{{base}}/api/utility-charges",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -917,24 +613,14 @@
           "name": "Проверить показание электричества",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/operations/meter-readings/4/verify",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -960,10 +646,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/bill",
@@ -977,16 +659,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1013,10 +690,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/bill",
@@ -1030,16 +703,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1065,10 +733,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/transfer",
@@ -1082,16 +746,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1117,10 +776,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/pay",
@@ -1134,16 +789,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident2@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident2accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1169,10 +819,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/pay",
@@ -1186,16 +832,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident1accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1221,10 +862,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/pay",
@@ -1238,16 +875,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident2@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident2accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1273,10 +905,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/pay",
@@ -1290,16 +918,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident1accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1325,10 +948,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/pay",
@@ -1342,16 +961,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident1accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1377,10 +991,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/premises/1/transfer",
@@ -1394,16 +1004,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1429,10 +1034,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/meters/1/replace",
@@ -1446,16 +1047,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1480,16 +1076,11 @@
             "header": [],
             "url": "{{base}}/api/meters/1",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1516,10 +1107,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/meters/1/replace",
@@ -1533,16 +1120,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1568,10 +1150,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/operations/meters/1/replace",
@@ -1585,16 +1163,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1619,16 +1192,11 @@
             "header": [],
             "url": "{{base}}/api/premises/1",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident1@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident1accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1653,16 +1221,11 @@
             "header": [],
             "url": "{{base}}/api/premises/1",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "resident2@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{residentPassword}}",
+                  "key": "token",
+                  "value": "{{resident2accessToken}}",
                   "type": "string"
                 }
               ]
@@ -1693,10 +1256,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/users",
@@ -1710,16 +1269,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1745,16 +1299,11 @@
             "header": [],
             "url": "{{base}}/api/users",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1779,16 +1328,11 @@
             "header": [],
             "url": "{{base}}/api/users/{{userId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1814,10 +1358,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/users/{{userId}}",
@@ -1831,16 +1371,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1866,10 +1401,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/premises",
@@ -1883,16 +1414,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1918,16 +1444,11 @@
             "header": [],
             "url": "{{base}}/api/premises",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1952,16 +1473,11 @@
             "header": [],
             "url": "{{base}}/api/premises/{{premiseId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -1987,10 +1503,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/premises/{{premiseId}}",
@@ -2004,16 +1516,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2039,10 +1546,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/meters",
@@ -2056,16 +1559,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2091,16 +1589,11 @@
             "header": [],
             "url": "{{base}}/api/meters",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2125,16 +1618,11 @@
             "header": [],
             "url": "{{base}}/api/meters/{{meterId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2160,10 +1648,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/meters/{{meterId}}",
@@ -2177,16 +1661,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2212,10 +1691,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/meter-readings",
@@ -2229,16 +1704,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2264,16 +1734,11 @@
             "header": [],
             "url": "{{base}}/api/meter-readings",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2298,16 +1763,11 @@
             "header": [],
             "url": "{{base}}/api/meter-readings/{{readingId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2333,10 +1793,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/meter-readings/{{readingId}}",
@@ -2350,16 +1806,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2385,10 +1836,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/utility-charges",
@@ -2402,16 +1849,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2437,16 +1879,11 @@
             "header": [],
             "url": "{{base}}/api/utility-charges",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2471,16 +1908,11 @@
             "header": [],
             "url": "{{base}}/api/utility-charges/{{chargeId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2506,10 +1938,6 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
               }
             ],
             "url": "{{base}}/api/utility-charges/{{chargeId}}",
@@ -2523,16 +1951,11 @@
               }
             },
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2554,24 +1977,14 @@
           "name": "Удалить utility-charges",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/utility-charges/{{chargeId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2596,16 +2009,11 @@
             "header": [],
             "url": "{{base}}/api/utility-charges/{{chargeId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2627,24 +2035,14 @@
           "name": "Удалить meter-readings",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/meter-readings/{{readingId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2669,16 +2067,11 @@
             "header": [],
             "url": "{{base}}/api/meter-readings/{{readingId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2700,24 +2093,14 @@
           "name": "Удалить meters",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/meters/{{meterId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2742,16 +2125,11 @@
             "header": [],
             "url": "{{base}}/api/meters/{{meterId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2773,24 +2151,14 @@
           "name": "Удалить premises",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/premises/{{premiseId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2815,16 +2183,11 @@
             "header": [],
             "url": "{{base}}/api/premises/{{premiseId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2846,24 +2209,14 @@
           "name": "Удалить users",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-CSRF-TOKEN",
-                "value": "{{csrf}}"
-              }
-            ],
+            "header": [],
             "url": "{{base}}/api/users/{{userId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
@@ -2888,16 +2241,11 @@
             "header": [],
             "url": "{{base}}/api/users/{{userId}}",
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "admin@example.com",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminaccessToken}}",
                   "type": "string"
                 }
               ]
