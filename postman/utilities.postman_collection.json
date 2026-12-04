@@ -1,13 +1,13 @@
 {
   "info": {
-    "name": "РБПО ЛР 5 — учёт коммунальных ресурсов",
+    "name": "РБПО ЛР 6 — учёт коммунальных ресурсов",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Запускать сверху вниз на свежей базе с профилем demo. Задать adminPassword, residentPassword и signupPassword. Не отключать cookie jar."
   },
   "variable": [
     {
       "key": "base",
-      "value": "http://localhost:8080"
+      "value": "https://localhost:8443"
     },
     {
       "key": "period",

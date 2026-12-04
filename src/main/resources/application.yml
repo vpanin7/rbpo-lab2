@@ -16,3 +16,14 @@ jwt:
   secret: ${JWT_SECRET}
   access-ttl: ${JWT_ACCESS_TTL:PT15M}
   refresh-ttl: ${JWT_REFRESH_TTL:P7D}
+
+server:
+  address: 127.0.0.1
+  port: 8443
+  ssl:
+    enabled: true
+    enabled-protocols: TLSv1.3,TLSv1.2
+    key-store: "file:${TLS_KEYSTORE_PATH:./tls/utilities-localhost.p12}"
+    key-store-type: PKCS12
+    key-store-password: "${TLS_KEYSTORE_PASSWORD}"
+    key-alias: utilities-localhost

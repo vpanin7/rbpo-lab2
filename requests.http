@@ -1,4 +1,4 @@
-@base = http://localhost:8080
+@base = https://localhost:8443
 @period = 2026-10
 
 # Запускай сверху вниз с локальным окружением local.

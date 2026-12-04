@@ -1,70 +1,64 @@
-# Лабораторная работа №5 — учёт коммунальных ресурсов
+# Лабораторная работа №6 — цепочка сертификатов и HTTPS
 
-Вариант 20. Java 17+, Spring Boot, Maven, Spring JDBC и PostgreSQL. Используются профили пользователей и роли ADMIN и RESIDENT из ЛР 4.
+Вариант 20, учёт коммунальных ресурсов. Продолжение ЛР 5 с JWT и PostgreSQL. В ЛР 6 тот же API работает по адресу `https://localhost:8443`.
 
-| Запрос | Тело JSON | Успех |
+| Порядок от корня | Сертификат | Назначение |
 | --- | --- | --- |
-| POST /auth/login | username (email), password, необязательный deviceId | 200 |
-| POST /auth/register | name, email, password, необязательный deviceId | 201 |
-| POST /auth/refresh | refreshToken | 200 |
+| 1 | RBPO Root CA | Учебный корневой CA |
+| 2 | RBPO Issuing CA | Промежуточный CA преподавателя, alias `courseca` |
+| 3 | Utilities Lab 6 CA 1БКС24054 | Собственный промежуточный CA с `pathlen:0` |
+| 4 | Utilities HTTPS 1БКС24054 | Сертификат сервера, `serverAuth`, SAN `localhost` и `127.0.0.1` |
 
-Во всех трёх ответах приходят `accessToken` и `refreshToken`. Для защищённых запросов укажи `Authorization: Bearer <accessToken>`. Регистрация создаёт жителя. Обновление пары принимает refresh в теле запроса. Для входа и обновления используются разные типы JWT с подписью HS256.
+Исходные файлы и эталонные отпечатки опубликованы в [материалах преподавателя](https://github.com/MatorinFedor/RBPO-ZIOVPO-2026/blob/ddf620235f72577c5ac9c798151cc1509d68b4ee/README.md#задание-6-создание-цепочки-сертификатов-и-настройка-https). В архиве папка `tls` содержит публичные сертификаты и два защищённых паролем PKCS12. `utilities-ca.p12` нужен для подписи серверного сертификата. Приложение использует `utilities-localhost.p12`, в котором хранится серверный ключ и цепочка из четырёх сертификатов. Хранилища и пароли держи локально, в Git добавляй только публичные сертификаты.
 
-## Подготовка PostgreSQL
+## Запуск в IDEA
 
-Создай базу `utilities_lab5` в pgAdmin. Если роль `utilities_app` уже создана в ЛР 4, используй её. Иначе создай её от имени `postgres`, подставив свой пароль.
-
-```sql
-CREATE ROLE utilities_app LOGIN PASSWORD 'YOUR_DB_PASSWORD';
-```
-
-В Query Tool базы `utilities_lab5` от имени владельца выполни `db/schema.sql`, `db/seed.sql`, `db/security.sql` и `db/sessions.sql` в указанном порядке. Выдай права на таблицы предметной области и последовательности.
-
-```sql
-GRANT CONNECT ON DATABASE utilities_lab5 TO utilities_app;
-GRANT USAGE ON SCHEMA public TO utilities_app;
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE
-    ON app_users, premises, meters, meter_readings, utility_charges TO utilities_app;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO utilities_app;
-```
-
-При запуске на уже настроенной базе ЛР 4 достаточно выполнить в ней `db/sessions.sql` и указать эту базу в `DB_URL`.
-
-## Запуск в PowerShell
+1. Распакуй архив и открой в IDEA папку с `pom.xml`.
+2. Используй базу PostgreSQL `utilities_lab4`, в которой уже выполнен `db/sessions.sql` от ЛР 5. Для свежей базы порядок скриптов и права роли описаны в ЛР 5.
+3. Открой **Terminal → PowerShell** из папки с `pom.xml`. Введи актуальный пароль роли `utilities_app` и пароль PKCS12 из сообщения к архиву.
 
 ```powershell
-$env:DB_URL='jdbc:postgresql://localhost:5432/utilities_lab5'
-$env:DB_USER='utilities_app'
-$env:DB_PASSWORD='YOUR_DB_PASSWORD'
-$key = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($key)
-$rng.Dispose()
-$env:JWT_SECRET=[Convert]::ToBase64String($key)
-$env:SPRING_PROFILES_ACTIVE='demo'
-$env:DEMO_ADMIN_PASSWORD='DemoAdmin!2026'
-$env:DEMO_RESIDENT_PASSWORD='DemoResident!2026'
+$env:DB_URL = 'jdbc:postgresql://localhost:5432/utilities_lab4'
+$env:DB_USER = 'utilities_app'
+$env:DB_PASSWORD = Read-Host 'Пароль роли utilities_app'
+$env:TLS_KEYSTORE_PASSWORD = Read-Host 'Пароль TLS-хранилища из сообщения'
+
+if (-not $env:JWT_SECRET) {
+    $key = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($key)
+    $rng.Dispose()
+    $env:JWT_SECRET = [Convert]::ToBase64String($key)
+}
+
 .\mvnw.cmd spring-boot:run
 ```
 
-Сохраняй свой JWT-ключ между запусками, если нужна работа ранее выданных токенов. Сроки жизни по умолчанию — 15 минут и 7 дней. Их можно задать переменными `JWT_ACCESS_TTL` и `JWT_REFRESH_TTL` в формате ISO-8601, например `PT1M` и `P1D`. Профиль demo создаёт демонстрационные аккаунты для свежей базы из seed. Для уже созданных аккаунтов используй действующие пароли.
+Ожидаемая строка в терминале — `Tomcat started on port 8443 (https)`. Пароль жителя для `/auth/login` берётся из учётной записи в приложении. Если в этом же терминале сохранён ключ JWT из ЛР 5, он используется повторно.
 
-## Проверка
+## Проверка в браузере
 
-Импортируй `postman/utilities.postman_collection.json` или открой `requests.http` в IDEA. В Postman заполни переменные паролей. Для IDEA скопируй `http-client.private.env.example.json` в `http-client.private.env.json` и заполни значения. Для привязанных к месяцу запросов укажи тестовый период из `db/seed.sql`.
+Учебный промежуточный закрытый ключ опубликован в материалах курса, поэтому импортируй корень только в отдельный профиль Firefox для проверки localhost. Для обычной работы используй основной профиль. Удалить учебный профиль можно после демонстрации.
 
-1. Войди как `resident1@example.com` и проверь профиль по access через `GET /api/auth/me`.
-2. Выполни обновление. Старая строка станет USED, для новой пары появится ACTIVE с тем же deviceId.
-3. Повтори старый refresh. Сервер вернёт 401, старая строка станет REVOKED, новая останется ACTIVE.
+1. В Firefox открой `about:profiles`, создай отдельный профиль **RBPO Lab 6** и запусти его в новом окне.
+2. В этом окне открой **Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импорт**. Выбери `tls/course-root-ca.crt` и разреши доверять этому центру для идентификации веб-сайтов.
+3. Открой `https://localhost:8443/api/auth/me`. Ожидается ответ `401` без предупреждения о сертификате, поскольку браузер обращается к защищённому маршруту без access-токена.
+4. В сведениях о соединении открой сертификат. Проверь четыре звена цепочки и имя серверного сертификата.
 
-В pgAdmin можно наблюдать состояния, не выводя сами токены.
+Отпечаток корня можно сверить командой `keytool -printcert -file tls/course-root-ca.crt`. Ожидаемый SHA-256 — `9A:D6:EC:24:B4:E6:18:A8:2C:4B:F7:E1:9C:8A:F3:F4:E0:22:68:03:A3:97:74:5C:98:79:F7:DC:06:11:36:DF`.
 
-```sql
-SELECT id, username, device_id, status, access_token_expiry, refresh_token_expiry
-FROM public.user_sessions
-WHERE username = 'resident1@example.com'
-ORDER BY refresh_token_expiry, status;
+## Проверка API
+
+Для быстрой проверки TLS из корня проекта в Windows:
+
+```powershell
+curl.exe --cacert tls/course-root-ca.crt -i https://localhost:8443/api/auth/me
 ```
 
-Репозиторий блокирует строку refresh-сессии на время обмена. Переход в USED и вставка ACTIVE выполняются в одной транзакции. При повторном запросе фиксация REVOKED завершается до отправки HTTP 401.
+Для входа и проверки ротации можно импортировать `postman/utilities.postman_collection.json`. В Postman включи проверку SSL и добавь `tls/course-root-ca.crt` в **Settings → Certificates → CA Certificates** на время работы с этим стендом. Выполни логин из коллекции и запрос профиля с access-токеном. В `requests.http` адрес тоже задан с HTTPS.
+
+Чтобы посмотреть цепочку непосредственно в серверном хранилище, выполни в терминале, где задан пароль:
+
+```powershell
+keytool -list -v -alias utilities-localhost -keystore tls/utilities-localhost.p12 -storepass:env TLS_KEYSTORE_PASSWORD
+```
